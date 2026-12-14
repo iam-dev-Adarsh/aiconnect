@@ -12,6 +12,7 @@
 import { Client, SdkHttpError, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { toolResultContent, toolResultText } from './mcpToolResult.ts';
 import { toolError } from './toolError.ts';
+import { visitorReadyResult, visitorReadyText } from './toolResultVisitorLinks.ts';
 import type {
   ToolAnnotations, ToolCallOptions, ToolDefinition, ToolListOptions, ToolResultPart, ToolSource,
 } from './types.ts';
@@ -164,11 +165,17 @@ export class McpToolSource implements ToolSource {
 
   // A stopped answer aborts the call's request, which rejects at once in place of the client's timeout. Every block
   // of the result reaches the model (see mcpToolResult.ts): its images as images when `images` says the model reads
-  // them, and as text otherwise. A result marked as an error stays a tool error, in text.
+  // them, and as text otherwise. Its links into an address no visitor reaches read as words, so a model quoting one
+  // never hands the visitor a link that leads nowhere (toolResultVisitorLinks.ts). A result marked as an error stays
+  // a tool error, in text.
   async callTool(
     name: string, args: Record<string, unknown>, { signal, images = false }: ToolCallOptions = {},
   ): Promise<string | ToolResultPart[]> {
     const result = await this.request((client) => client.callTool({ name, arguments: args }, { signal }));
-    return result.isError ? toolError(toolResultText(result)) : toolResultContent(result, images);
+    if (result.isError) {
+      return toolError(visitorReadyText(toolResultText(result)));
+    }
+    const content = toolResultContent(result, images);
+    return typeof content === 'string' ? visitorReadyText(content) : visitorReadyResult(content);
   }
 }
